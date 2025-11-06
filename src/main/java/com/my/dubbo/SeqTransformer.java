@@ -58,17 +58,6 @@ public class SeqTransformer implements ClassFileTransformer {
                             "return com.my.dubbo.SeqTransformer.newProxyInstance($4);" +
                             "}";
                     ctMethod.insertBefore(str);
-
-//                    // 在方法开始处添加局部变量声明
-//                    ctMethod.addLocalVariable("_startTime_", CtClass.longType);
-//
-//
-//                    // 在方法开始处记录开始时间
-//                    ctMethod.insertBefore("_startTime_ = System.currentTimeMillis();");
-//
-//                    // 在方法结束处输出耗时
-//                    ctMethod.insertAfter("System.err.println(\"Dubbo Consume Method " + ctMethod.getName() + " cost: \" + (System.currentTimeMillis() - _startTime_) + \"ms\");");
-
                 }
             }
             return ctClass.toBytecode();
@@ -88,23 +77,49 @@ public class SeqTransformer implements ClassFileTransformer {
     }
 
     public static boolean isMatch(Class<?> clazz) {
+        boolean matched;
+
         if (opsParam.isAll()) {
-            return true;
-        }
-        for (String whiteClassName : opsParam.getClassNames()) {
-            System.err.println("isMatch clazzName:" + clazz.getSimpleName());
-            if (clazz.getSimpleName().equals(whiteClassName)) {
-                return true;
+            matched = true;
+        } else {
+            matched = false;
+
+            // 检查静态白名单
+            if (opsParam.getClassNames() != null) {
+                for (String whiteClassName : opsParam.getClassNames()) {
+                    System.err.println("isMatch clazzName:" + clazz.getSimpleName());
+                    if (clazz.getSimpleName().equals(whiteClassName)) {
+                        matched = true;
+                        break;
+                    }
+                }
             }
         }
-        return false;
+        return matched;
     }
 
 
     public static <T> T newProxyInstance(Class<T> clazz) {
         System.err.println("newProxyInstance clazz:" + clazz);
         return (T) Proxy.newProxyInstance(clazz.getClassLoader(), new Class[]{clazz}, (proxy, method, args1) -> {
-            throw new RuntimeException("dubbo mock not support method:" + clazz.getSimpleName());
+            // 自动注册模式：第一次调用时添加到动态白名单
+            if (opsParam.isAutoRegister()) {
+                // 如果启用了泛化调用，尝试通过泛化调用获取真实结果
+                if (GenericServiceInvoker.isEnabled()) {
+                    try {
+                        Object result = GenericServiceInvoker.invoke(clazz, method, args1);
+                        // 如果泛化调用成功，返回结果
+                        if (result != null || !method.getReturnType().isPrimitive()) {
+                            return result;
+                        }
+                    } catch (Exception e) {
+                        System.err.println("[Auto Register] 泛化调用失败，返回默认值: " + e.getMessage());
+                    }
+                }
+            }
+
+            // 非发现模式且非自动注册模式：抛出异常
+            throw new RuntimeException("dubbo mock not support method:" + clazz.getSimpleName() + "." + method.getName());
         });
     }
 

@@ -11,7 +11,15 @@ public class Main {
     public static void premain(String agentOps, Instrumentation inst) {
         System.err.println("====Dubbo Agent Premain====");
         System.err.println("agentOps:" + agentOps);
-        inst.addTransformer(new SeqTransformer(OpsParam.parse(agentOps)));
+
+        OpsParam opsParam = OpsParam.parse(agentOps);
+        inst.addTransformer(new SeqTransformer(opsParam));
+
+        // 如果启用了自动注册模式且配置了注册中心，初始化泛化调用
+        if (opsParam.isAutoRegister() && opsParam.getRegistryUrl() != null) {
+            GenericServiceInvoker.initialize(opsParam.getAppName(), opsParam.getRegistryUrl());
+        }
+
     }
 
 }
