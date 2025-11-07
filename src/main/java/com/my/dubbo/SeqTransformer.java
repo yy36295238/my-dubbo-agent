@@ -109,17 +109,12 @@ public class SeqTransformer implements ClassFileTransformer {
                 // 如果启用了泛化调用，尝试通过泛化调用获取真实结果
                 if (GenericServiceInvoker.isEnabled()) {
                     try {
-                        Object result = GenericServiceInvoker.invoke(clazz, method, args1);
-                        // 如果泛化调用成功，返回结果
-                        if (result != null || !method.getReturnType().isPrimitive()) {
-                            return result;
-                        }
+                        return GenericServiceInvoker.invoke(clazz, method, args1);
                     } catch (Exception e) {
                         System.err.println("[Auto Register] 泛化调用失败，返回默认值: " + e.getMessage());
                     }
                 }
             }
-
             // 非发现模式且非自动注册模式：抛出异常
             throw new RuntimeException("dubbo agent mock not support method:" + clazz.getSimpleName() + "." + method.getName());
         });

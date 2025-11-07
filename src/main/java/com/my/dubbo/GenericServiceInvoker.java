@@ -92,6 +92,8 @@ public class GenericServiceInvoker {
             return null;
         }
 
+        long start = System.currentTimeMillis();
+
         try {
             String interfaceName = interfaceClass.getName();
             GenericService genericService = getOrCreateGenericService(interfaceName);
@@ -118,7 +120,7 @@ public class GenericServiceInvoker {
 
             Object result = genericService.$invoke(methodName, parameterTypes, args);
 
-            System.err.println("[Generic Invoker] 泛化调用成功: " + fullName + "()" + " -> " + result);
+            System.err.println(String.format("[Generic Invoker] 泛化调用成功: %s() ,cost: %d (ms) -> %s, ", fullName, System.currentTimeMillis() - start, JsonUtils.toJson(result)));
 
             // 类型转换：将泛化调用返回的 Map 转换为实际类型
             Class<?> returnType = method.getReturnType();
