@@ -45,15 +45,14 @@ public class GenericServiceInvoker {
     /**
      * 初始化泛化调用配置
      *
-     * @param appName     应用名称
      * @param registryUrl 注册中心地址
      */
-    public static void initialize(String appName, String registryUrl) {
+    public static void initialize(String registryUrl) {
         if (applicationConfig == null) {
             synchronized (GenericServiceInvoker.class) {
                 if (applicationConfig == null) {
                     applicationConfig = new ApplicationConfig();
-                    applicationConfig.setName(appName != null ? appName : "dubbo-agent-generic");
+                    applicationConfig.setName("dubbo-agent-generic");
 
                     if (registryUrl != null && !registryUrl.trim().isEmpty()) {
                         registryConfig = new RegistryConfig();

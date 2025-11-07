@@ -14,6 +14,8 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.lang.reflect.Proxy;
 import java.security.ProtectionDomain;
 
+import static com.my.dubbo.utils.PrintUtils.printLog;
+
 /**
  * @Author yangyu
  * @create 2020/4/23 下午6:29
@@ -87,7 +89,7 @@ public class SeqTransformer implements ClassFileTransformer {
             // 检查静态白名单
             if (opsParam.getClassNames() != null) {
                 for (String whiteClassName : opsParam.getClassNames()) {
-                    System.err.println("isMatch clazzName:" + clazz.getSimpleName());
+                    printLog(opsParam, "isMatch clazzName:" + clazz.getSimpleName());
                     if (clazz.getSimpleName().equals(whiteClassName)) {
                         matched = true;
                         break;
@@ -100,7 +102,7 @@ public class SeqTransformer implements ClassFileTransformer {
 
 
     public static <T> T newProxyInstance(Class<T> clazz) {
-        System.err.println("newProxyInstance clazz:" + clazz);
+        printLog(opsParam, "newProxyInstance clazz:" + clazz);
         return (T) Proxy.newProxyInstance(clazz.getClassLoader(), new Class[]{clazz}, (proxy, method, args1) -> {
             // 自动注册模式：第一次调用时添加到动态白名单
             if (opsParam.isAutoRegister()) {
@@ -119,7 +121,7 @@ public class SeqTransformer implements ClassFileTransformer {
             }
 
             // 非发现模式且非自动注册模式：抛出异常
-            throw new RuntimeException("dubbo mock not support method:" + clazz.getSimpleName() + "." + method.getName());
+            throw new RuntimeException("dubbo agent mock not support method:" + clazz.getSimpleName() + "." + method.getName());
         });
     }
 
@@ -132,7 +134,7 @@ public class SeqTransformer implements ClassFileTransformer {
 
 
         String beanName = clazz.getSimpleName();
-        System.err.println("create bean name: " + beanName);
+        printLog(opsParam, "create spring bean name: " + beanName);
         ApplicationContext applicationContext = SpringUtil.getApplicationContext();
         try {
             // 获取BeanDefinitionRegistry
@@ -145,14 +147,13 @@ public class SeqTransformer implements ClassFileTransformer {
                 return;
             }
 
-
             beanFactory.registerSingleton(beanName, newProxyInstance);
 
 
             // 立即初始化Bean
             applicationContext.getBean(beanName);
 
-            System.out.println("Successfully created bean: " + beanName);
+            printLog(opsParam, "Successfully created bean: " + beanName);
 
         } catch (Exception e) {
             System.err.println("Failed to create bean: " + e.getMessage());

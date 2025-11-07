@@ -11,25 +11,25 @@ public class OpsParam {
 
     private List<String> classNames;
 
-    private boolean isAll = true;
+    private boolean isAll = false;
+
+    /**
+     * 是否打印日志
+     */
+    private boolean printLog = false;
 
     /**
      * 自动注册模式：配合 discoveryMode 使用
      * true: 第一次调用时自动注册真实的 Dubbo 消费者
      * false: 使用 Mock 代理并记录（默认）
      */
-    private boolean autoRegister = false;
+    private boolean autoRegister = true;
 
     /**
      * 注册中心地址：用于泛化调用
      * 例如: zookeeper://127.0.0.1:2181
      */
-    private String registryUrl;
-
-    /**
-     * 应用名称：用于泛化调用
-     */
-    private String appName;
+    private String registryUrl = "zookeeper://10.200.15.8:2181";
 
     public static OpsParam parse(String ops) {
         return new OpsParam().parseParam(ops);
@@ -53,8 +53,8 @@ public class OpsParam {
             if ("registryUrl".equals(key)) {
                 this.registryUrl = val;
             }
-            if ("appName".equals(key)) {
-                this.appName = val;
+            if ("printLog".equals(key)) {
+                this.printLog = Boolean.parseBoolean(val);
             }
         }
         System.err.println(this);
@@ -77,9 +77,10 @@ public class OpsParam {
         return registryUrl;
     }
 
-    public String getAppName() {
-        return appName;
+    public boolean isPrintLog() {
+        return printLog;
     }
+
 
     @Override
     public String toString() {
@@ -88,7 +89,7 @@ public class OpsParam {
                 ", isAll=" + isAll +
                 ", autoRegister=" + autoRegister +
                 ", registryUrl='" + registryUrl + '\'' +
-                ", appName='" + appName + '\'' +
+                ", printLog=" + printLog +
                 '}';
     }
 

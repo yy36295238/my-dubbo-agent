@@ -17,7 +17,7 @@ public class Main {
 
         // 如果启用了自动注册模式且配置了注册中心，初始化泛化调用
         if (opsParam.isAutoRegister() && opsParam.getRegistryUrl() != null) {
-            GenericServiceInvoker.initialize(opsParam.getAppName(), opsParam.getRegistryUrl());
+            GenericServiceInvoker.initialize(opsParam.getRegistryUrl());
         }
 
     }
