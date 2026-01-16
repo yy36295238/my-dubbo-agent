@@ -137,6 +137,35 @@ public class JsonUtils {
         return null;
     }
 
+    /**
+     * 使用 JavaType 进行反序列化，支持复杂的泛型类型
+     *
+     * @param json     JSON 字符串
+     * @param javaType Jackson JavaType，包含完整的泛型信息
+     * @param <T>      目标类型
+     * @return 反序列化后的对象
+     */
+    public static <T> T toObj(String json, JavaType javaType) {
+        try {
+            if (StringUtils.isEmpty(json)) {
+                return null;
+            }
+            return defaultMapper.readValue(json, javaType);
+        } catch (IOException e) {
+            logger.error("[toObj with JavaType]: " + e.getMessage(), e);
+        }
+        return null;
+    }
+
+    /**
+     * 暴露 ObjectMapper 的 TypeFactory，便于构造复杂的 JavaType
+     *
+     * @return ObjectMapper 的 TypeFactory
+     */
+    public static com.fasterxml.jackson.databind.type.TypeFactory getTypeFactory() {
+        return defaultMapper.getTypeFactory();
+    }
+
     public static String formatJson(String json) {
         try {
             if (json == null) {

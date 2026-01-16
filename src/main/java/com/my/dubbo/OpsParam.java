@@ -36,25 +36,59 @@ public class OpsParam {
     }
 
     public OpsParam parseParam(String ops) {
+        if (ops == null || ops.trim().isEmpty()) {
+            System.err.println("[OpsParam] 未提供参数，使用默认配置");
+            System.err.println(this);
+            return this;
+        }
+
         String[] params = ops.split("&");
         for (String param : params) {
-            String[] kv = param.split("=");
-            String key = kv[0];
-            String val = kv[1];
-            if ("classNames".equals(key)) {
-                this.classNames = Arrays.asList(val.split(","));
-            }
-            if ("isAll".equals(key)) {
-                this.isAll = Boolean.parseBoolean(val);
-            }
-            if ("autoRegister".equals(key)) {
-                this.autoRegister = Boolean.parseBoolean(val);
-            }
-            if ("registryUrl".equals(key)) {
-                this.registryUrl = val;
-            }
-            if ("printLog".equals(key)) {
-                this.printLog = Boolean.parseBoolean(val);
+            try {
+                // 去除首尾空格
+                param = param.trim();
+                if (param.isEmpty()) {
+                    continue;
+                }
+
+                String[] kv = param.split("=", 2); // 使用 limit=2，确保值中的 '=' 不会被分割
+                if (kv.length < 1) {
+                    continue;
+                }
+
+                String key = kv[0].trim();
+                String val = kv.length > 1 ? kv[1].trim() : "";
+
+                // 跳过空 key
+                if (key.isEmpty()) {
+                    continue;
+                }
+
+                if ("classNames".equals(key)) {
+                    if (!val.isEmpty()) {
+                        this.classNames = Arrays.asList(val.split(","));
+                    } else {
+                        System.err.println("[OpsParam] 警告：classNames 参数为空，将不使用类名白名单");
+                    }
+                }
+                if ("isAll".equals(key)) {
+                    this.isAll = Boolean.parseBoolean(val);
+                }
+                if ("autoRegister".equals(key)) {
+                    this.autoRegister = Boolean.parseBoolean(val);
+                }
+                if ("registryUrl".equals(key)) {
+                    if (!val.isEmpty()) {
+                        this.registryUrl = val;
+                    } else {
+                        System.err.println("[OpsParam] 警告：registryUrl 参数为空，将使用默认注册中心地址");
+                    }
+                }
+                if ("printLog".equals(key)) {
+                    this.printLog = Boolean.parseBoolean(val);
+                }
+            } catch (Exception e) {
+                System.err.println("[OpsParam] 警告：解析参数失败: " + param + " -> " + e.getMessage());
             }
         }
         System.err.println(this);

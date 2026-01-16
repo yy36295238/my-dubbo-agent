@@ -1,5 +1,7 @@
 package com.my.dubbo;
 
+import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.type.TypeFactory;
 import com.my.dubbo.utils.JsonUtils;
 import org.apache.dubbo.config.ApplicationConfig;
 import org.apache.dubbo.config.ReferenceConfig;
@@ -10,6 +12,8 @@ import org.apache.dubbo.rpc.service.GenericService;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -123,9 +127,12 @@ public class GenericServiceInvoker {
             System.err.println(String.format("[Generic Invoker] 泛化调用成功: %s() ,cost: %d (ms) -> %s, ", fullName, System.currentTimeMillis() - start, JsonUtils.toJson(result)));
 
             // 类型转换：将泛化调用返回的 Map 转换为实际类型
+            // 使用 getGenericReturnType() 获取完整的泛型信息
+            Type genericReturnType = method.getGenericReturnType();
             Class<?> returnType = method.getReturnType();
+
             if (result != null && !returnType.equals(Void.TYPE)) {
-                result = convertResult(result, returnType, method, fullName);
+                result = convertResult(result, genericReturnType, returnType, fullName);
             }
 
             return result;
@@ -138,42 +145,26 @@ public class GenericServiceInvoker {
         }
     }
 
-    public static Class<?> getListGenericType(Method method) {
-        // 获取泛型返回类型
-        Type returnType = method.getGenericReturnType();
-
-        if (returnType instanceof ParameterizedType) {
-            ParameterizedType paramType = (ParameterizedType) returnType;
-
-            // 获取实际的类型参数
-            Type[] actualTypeArguments = paramType.getActualTypeArguments();
-
-            if (actualTypeArguments.length > 0) {
-                Type firstType = actualTypeArguments[0];
-
-                if (firstType instanceof Class) {
-                    return (Class<?>) firstType;
-                }
-            }
-        }
-
-        return Object.class; // 没有泛型信息或不是 ParameterizedType
-    }
-
     /**
      * 转换泛化调用返回的结果到目标类型
      * Dubbo 泛化调用返回规则：
      * - 基本类型：直接返回
-     * - 复杂对象：返回 Map<String, Object>
+     * - 复杂对象：返回 Map<String, Object> (通常是 LinkedHashMap)
      * - 集合：返回 List<Object>
+     * <p>
+     * 本方法通过 Jackson 的 JavaType 系统保留完整的泛型信息，支持：
+     * - List<T>
+     * - Map<K, V>
+     * - List<Map<String, Object>>
+     * - 嵌套泛型对象
      *
-     * @param result     泛化调用返回的结果
-     * @param returnType 目标返回类型
-     * @param method
-     * @param fullName
+     * @param result            泛化调用返回的结果
+     * @param genericReturnType 完整的泛型返回类型（从 Method.getGenericReturnType() 获取）
+     * @param returnType        原始返回类型 Class
+     * @param fullName          方法全名（用于日志）
      * @return 转换后的结果
      */
-    private static <T> T convertResult(Object result, Class<T> returnType, Method method, String fullName) {
+    private static <T> T convertResult(Object result, Type genericReturnType, Class<?> returnType, String fullName) {
         try {
             // 如果返回类型是基本类型或其包装类，或者类型已经匹配，直接返回
             if (returnType.isPrimitive() ||
@@ -189,41 +180,117 @@ public class GenericServiceInvoker {
                 return (T) result;
             }
 
+            // 序列化为 JSON
             String jsonData = JsonUtils.toJson(result);
 
+            // 构造 Jackson JavaType，保留完整的泛型信息
+            TypeFactory typeFactory = JsonUtils.getTypeFactory();
+            JavaType javaType = buildJavaType(typeFactory, genericReturnType);
 
-            // 如果是集合类型
-            if (result instanceof java.util.List) {
-                Class<?> genericType = getListGenericType(method);
-                System.err.println("[Generic Invoker] 转换 List 类型结果到 " + returnType.getName() + "，泛型类型: " + genericType.getName());
-                // 通过 JSON 序列化和反序列化进行类型转换
-                List<?> list = JsonUtils.toObj(jsonData, List.class, genericType);
-                if (list == null) {
-                    System.err.println("[Generic Invoker] 类型转换失败,fullName:" + fullName);
-                    return null;
-                } else {
-                    System.err.println("[Generic Invoker] 类型转换成功,fullName:" + fullName);
-                }
-                return (T) list;
-            }
+            System.err.println("[Generic Invoker] 转换类型: " + javaType.toString() + " <- " + result.getClass().getSimpleName());
 
-            // 如果是 Map 或复杂对象，使用 JSON 进行转换
-            System.err.println("[Generic Invoker] 转换 对象 类型结果到 " + returnType.getName());
-            // 通过 JSON 序列化和反序列化进行类型转换
-            Object converted = JsonUtils.toObj(jsonData, returnType);
+            // 使用 JavaType 进行反序列化，保留泛型信息
+            Object converted = JsonUtils.toObj(jsonData, javaType);
+
             if (converted == null) {
-                System.err.println("[Generic Invoker] 类型转换失败,fullName:" + fullName);
+                System.err.println("[Generic Invoker] 类型转换失败: " + fullName);
                 return null;
             } else {
-                System.err.println("[Generic Invoker] 类型转换成功,fullName:" + fullName);
+                System.err.println("[Generic Invoker] 类型转换成功: " + fullName);
             }
+
             return (T) converted;
 
         } catch (Exception e) {
-            System.err.println("[Generic Invoker] 类型转换失败: " + fullName + "()" + " -> " + e.getMessage());
-            System.err.println("[Generic Invoker] 返回原始结果，可能导致类型转换异常：" + fullName + "()");
+            System.err.println("[Generic Invoker] 类型转换异常: " + fullName + " -> " + e.getMessage());
+            e.printStackTrace();
+            System.err.println("[Generic Invoker] 返回原始结果，可能导致类型转换异常：" + fullName);
             return (T) result;
         }
+    }
+
+    /**
+     * 递归构造 Jackson JavaType，支持复杂的嵌套泛型类型
+     * <p>
+     * 支持的类型：
+     * - 原始类型和普通 Class
+     * - ParameterizedType（如 List<String>, Map<String, User>）
+     * - TypeVariable（泛型变量，退化为 Object.class）
+     * - WildcardType（通配符类型，如 ? extends Number）
+     * - 数组类型
+     *
+     * @param typeFactory Jackson TypeFactory
+     * @param type        Java Type（可能是 ParameterizedType、Class、TypeVariable 等）
+     * @return 对应的 Jackson JavaType
+     */
+    private static JavaType buildJavaType(TypeFactory typeFactory, Type type) {
+        // 1. 普通 Class 类型
+        if (type instanceof Class) {
+            return typeFactory.constructType((Class<?>) type);
+        }
+
+        // 2. 参数化类型（如 List<T>、Map<K, V>）
+        if (type instanceof ParameterizedType) {
+            ParameterizedType paramType = (ParameterizedType) type;
+            Type rawType = paramType.getRawType();
+            Type[] typeArgs = paramType.getActualTypeArguments();
+
+            // 递归构造泛型参数的 JavaType
+            JavaType[] javaTypeArgs = new JavaType[typeArgs.length];
+            for (int i = 0; i < typeArgs.length; i++) {
+                javaTypeArgs[i] = buildJavaType(typeFactory, typeArgs[i]);
+            }
+
+            // 处理常见的集合类型
+            if (rawType instanceof Class) {
+                Class<?> rawClass = (Class<?>) rawType;
+
+                // List<T>、Set<T> 等集合类型
+                if (List.class.isAssignableFrom(rawClass) || java.util.Set.class.isAssignableFrom(rawClass)) {
+                    return typeFactory.constructCollectionType((Class<? extends java.util.Collection>) rawClass, javaTypeArgs[0]);
+                }
+
+                // Map<K, V> 类型
+                if (Map.class.isAssignableFrom(rawClass)) {
+                    return typeFactory.constructMapType((Class<? extends Map>) rawClass, javaTypeArgs[0], javaTypeArgs[1]);
+                }
+
+                // 其他泛型类型（如自定义泛型类）
+                return typeFactory.constructParametricType(rawClass, javaTypeArgs);
+            }
+        }
+
+        // 3. 泛型变量（如 T、E、K、V），无法在运行时获取具体类型，退化为 Object
+        if (type instanceof TypeVariable) {
+            System.err.println("[Generic Invoker] 警告：遇到泛型变量 " + type + "，退化为 Object.class");
+            return typeFactory.constructType(Object.class);
+        }
+
+        // 4. 通配符类型（如 ? extends Number、? super Integer）
+        if (type instanceof WildcardType) {
+            WildcardType wildcardType = (WildcardType) type;
+            Type[] upperBounds = wildcardType.getUpperBounds();
+
+            // 使用上界（extends）作为实际类型
+            if (upperBounds.length > 0) {
+                return buildJavaType(typeFactory, upperBounds[0]);
+            }
+
+            // 如果没有上界，退化为 Object
+            System.err.println("[Generic Invoker] 警告：通配符类型 " + type + " 无上界，退化为 Object.class");
+            return typeFactory.constructType(Object.class);
+        }
+
+        // 5. 数组类型
+        if (type instanceof java.lang.reflect.GenericArrayType) {
+            java.lang.reflect.GenericArrayType arrayType = (java.lang.reflect.GenericArrayType) type;
+            JavaType componentType = buildJavaType(typeFactory, arrayType.getGenericComponentType());
+            return typeFactory.constructArrayType(componentType);
+        }
+
+        // 默认情况：尝试直接构造类型
+        System.err.println("[Generic Invoker] 警告：未知类型 " + type + "，尝试直接构造");
+        return typeFactory.constructType(type);
     }
 
     /**
